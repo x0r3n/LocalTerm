@@ -320,6 +320,65 @@ uiTest('custom theme color controls preview, validate, persist and initialize a 
  const ui=await setup();await unlock(ui);await addHost(ui,'Alpha');const d=ui.w.document;[...d.querySelector('.card').querySelectorAll('button')].find(b=>b.textContent==='Edit').click();d.querySelector('[data-terminal-theme="custom"]').click();const change=(key,value)=>{const input=d.querySelector(`[data-theme-hex="${key}"]`);input.value=value;input.dispatchEvent(new ui.w.Event('input'));};change('background','bad');ui.submit('editor-form');await tick();assert.equal(d.getElementById('editor').open,true);assert.equal(ui.getData().hosts[0].terminalTheme.preset,'default');change('background','#112233');change('foreground','#ddeeff');change('cursor','#ffcc00');change('selectionBackground','#334455');change('selectionForeground','#ffffff');assert.equal(d.querySelector('.theme-preview').style.backgroundColor,'rgb(17, 34, 51)');ui.submit('editor-form');await tick();assert.equal(ui.getData().hosts[0].terminalTheme.colors.background,'#112233');await openHost(ui,'Alpha');assert.equal(ui.terminals[0].options.theme.foreground,'#ddeeff');assert.equal(ui.terminals[0].options.theme.cursor,'#ffcc00');assert.equal(ui.terminals[0].options.theme.selectionBackground,'#334455');assert.equal(ui.terminals[0].options.theme.selectionForeground,'#ffffff');ui.click('back-library');[...d.querySelector('.card').querySelectorAll('button')].find(b=>b.textContent==='Edit').click();assert.equal(d.querySelector('[data-theme-hex="background"]').value,'#112233');ui.dom.window.close();
 });
 
+uiTest('terminal bar opens SFTP and returns to the same SSH session',async()=>{
+ const ui=await setup();
+ try {
+  await unlock(ui);
+  await addHost(ui,'Demo');
+  await openHost(ui,'Demo');
+  const doc=ui.w.document;
+  const pane=doc.querySelector('.terminal-pane.active');
+  const sftpButton=doc.getElementById('terminal-sftp');
+  assert.equal(sftpButton.previousElementSibling.id,'terminal-workspace');
+  assert.equal(sftpButton.nextElementSibling.id,'terminal-tabs');
+  ui.click('terminal-sftp');
+  await tick();
+  assert.equal(doc.getElementById('sftp-browser').hidden,false);
+  assert.equal(doc.getElementById('sessions').hidden,true);
+  assert(ui.records.some(([name,p])=>name==='files:operate'&&p.op==='list'&&p.side==='local'));
+  ui.click('return-session-top');
+  assert.equal(doc.getElementById('sftp-browser').hidden,true);
+  assert.equal(doc.getElementById('sessions').hidden,false);
+  assert.equal(doc.querySelector('.terminal-pane.active'),pane);
+  assert.equal(ui.records.filter(([name])=>name==='ssh:connect').length,1);
+  assert.equal(ui.records.filter(([name])=>name==='ssh:close').length,0);
+ } finally {
+  ui.dom.window.close();
+ }
+});
+uiTest('SFTP transfer shows percent and speed while the upload is pending',async()=>{
+ const ui=await setup({initialHosts:[{id:'h',label:'Server',username:'qa',address:'test'}]});
+ try {
+  await unlock(ui);
+  ui.click('sftp-browser-open');
+  await tick();
+  const doc=ui.w.document;
+  const panels=doc.querySelectorAll('.sftp-panel');
+  [...panels[1].querySelectorAll('button')].find(button=>button.textContent==='Connect').click();
+  await tick();
+  const apiCall=ui.w.api.call;
+  let finishUpload;
+  ui.w.api.call=(method,payload)=>{
+   if(method==='files:operate'&&payload.op==='transfer')return new Promise(resolve=>{finishUpload=resolve;});
+   return apiCall(method,payload);
+  };
+  const file=panels[0].querySelector('input[type=checkbox]');
+  file.click();
+  [...panels[0].querySelectorAll('button')].find(button=>button.textContent==='Upload →').click();
+  const progress=doc.querySelector('.sftp-progress');
+  assert.equal(progress.hidden,false);
+  ui.listeners['files:progress']({name:'example.txt',index:1,count:2,size:4096,bytes:1024,bytesPerSecond:2048});
+  assert.equal(progress.querySelector('progress').value,25);
+  assert.equal(progress.querySelector('.sftp-progress-file').textContent,'File 1 of 2 · example.txt');
+  assert.equal(progress.querySelector('.sftp-progress-stats').textContent,'25% · 2.0 KB/s');
+  finishUpload({results:[{name:'example.txt',status:'copied'}]});
+  await tick();
+  assert.equal(progress.hidden,true);
+  assert.match(doc.querySelector('.sftp-status').textContent,/1 completed/);
+ } finally {
+  ui.dom.window.close();
+ }
+});
 uiTest('two-pane SFTP selects a host, copies a batch and clears on vault lock',async()=>{const ui=await setup({initialHosts:[{id:'h',label:'Server',username:'qa',address:'test'}]});await unlock(ui);ui.click('sftp-browser-open');await tick();const d=ui.w.document;assert.equal(d.getElementById('sftp-browser').hidden,false);const panels=d.querySelectorAll('.sftp-panel');assert.equal(panels.length,2);[...panels[1].querySelectorAll('button')].find(b=>b.textContent==='Connect').click();await tick();const check=panels[0].querySelector('input[type=checkbox]');check.checked=true;check.dispatchEvent(new ui.w.Event('change'));[...panels[0].querySelectorAll('button')].find(b=>b.textContent==='Upload →').click();await tick();assert.ok(ui.records.some(([method,p])=>method==='files:operate'&&p.op==='transfer'&&p.direction==='upload'&&p.names[0]==='example.txt'));ui.click('lock');await tick();assert.equal(d.getElementById('sftp-browser').hidden,true);assert.equal(d.querySelectorAll('.sftp-table tbody tr').length,0);ui.dom.window.close();});
 uiTest('terminal logs settings default to 2000 and layout actions move into tab menu',async()=>{const ui=await setup();await unlock(ui);await addHost(ui,'Alpha');await openHost(ui,'Alpha');const d=ui.w.document;assert.ok(d.getElementById('terminal-bar').contains(d.getElementById('terminal-workspace')));d.querySelector('[data-session]').dispatchEvent(new ui.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}));assert.match(d.getElementById('terminal-context-menu').textContent,/Layout: 2 columns/);ui.click('terminal-workspace');ui.click('vault-menu');assert.equal(d.getElementById('terminal-log-lines').value,'2000');d.getElementById('terminal-log-lines').value='500';ui.submit('terminal-logs-form');await tick();assert.ok(ui.records.some(([method,p])=>method==='logs:settings'&&p.lines===500));ui.dom.window.close();});
 uiTest('dragging tabs reorders without reconnecting or switching sessions',async()=>{

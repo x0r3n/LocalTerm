@@ -4,7 +4,7 @@
 
 ## Installation
 
-Download the [portable EXE](https://github.com/x0r3n/LocalTerm/releases/download/v1.8.10/LocalTerm-1.8.10-Windows-x64-Portable.exe), or extract the complete [Windows ZIP](https://github.com/x0r3n/LocalTerm/releases/download/v1.8.10/LocalTerm-1.8.10-Windows-x64.zip) and run `LocalTerm.exe` with its accompanying files in place. The portable EXE extracts and runs the app. These packages target Intel/AMD x64; there is no separate Windows ARM build. They are unsigned and do not require Node.js or Electron. Close the old app before replacing it and keep your vault file.
+Download the [portable EXE](https://github.com/x0r3n/LocalTerm/releases/download/v1.8.11/LocalTerm-1.8.11-Windows-x64-Portable.exe), or extract the complete [Windows ZIP](https://github.com/x0r3n/LocalTerm/releases/download/v1.8.11/LocalTerm-1.8.11-Windows-x64.zip) and run `LocalTerm.exe` with its accompanying files in place. The portable EXE extracts and runs the app. These packages target Intel/AMD x64; there is no separate Windows ARM build. They are unsigned and do not require Node.js or Electron. Close the old app before replacing it and keep your vault file.
 
 ## Shortcuts
 
@@ -101,3 +101,8 @@ The SFTP host search, host selector, and Connect button now share a compact row,
 - Keys and Port forwarding use the same compact cards as Hosts.
 - Double-click a host card to connect, or use its **Connect** button.
 - Terminal logs align the date, host, user, and **Delete** action in consistent columns.
+
+## SFTP shortcut and transfer progress (1.8.11)
+
+- Open the two-pane SFTP browser from the terminal bar, between **Workspace** and the terminal tabs. **Return to session** brings you back to the open terminal.
+- Uploads and downloads display the active file’s percentage and transfer speed. For a batch, the indicator also shows the current file number.

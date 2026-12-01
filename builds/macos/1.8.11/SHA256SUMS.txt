@@ -1,0 +1,1 @@
+5d9bb394a63fbd002d1027a86b675492fbeef68903404dca334e9ea52c2b0c0f  LocalTerm-1.8.11-Mac-AppleSilicon.zip

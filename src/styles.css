@@ -27,7 +27,7 @@
 
 .sftp-local-shortcuts{min-height:42px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.sftp-local-shortcuts span{font-size:12px;flex:1}
 
-#terminal-bar{display:flex;align-items:center;gap:8px;flex-shrink:0}#terminal-tabs{flex:1;min-width:0}.terminal-mode #terminal-tools{display:none!important}.terminal-mode .terminal-pane .pane-heading{display:none!important}.terminal-mode #terminal-panes{flex:1;min-height:0}#terminal-logs{padding:24px;overflow:auto}#terminal-logs pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px monospace;max-height:65vh;overflow:auto;background:#0d141c;padding:16px}#terminal-logs button{margin:4px}
+#terminal-bar{display:flex;align-items:center;gap:8px;flex-shrink:0}#terminal-bar>button{flex-shrink:0;white-space:nowrap}#terminal-tabs{flex:1;min-width:0}.terminal-mode #terminal-tools{display:none!important}.terminal-mode .terminal-pane .pane-heading{display:none!important}.terminal-mode #terminal-panes{flex:1;min-height:0}#terminal-logs{padding:24px;overflow:auto}#terminal-logs pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px monospace;max-height:65vh;overflow:auto;background:#0d141c;padding:16px}#terminal-logs button{margin:4px}
 
 /* Insertion markers for tab reordering. */
 #terminal-tabs [data-tab-key]{position:relative;user-select:none;flex-shrink:0;touch-action:none}#terminal-tabs [data-tab-drop=before]{box-shadow:inset 3px 0 var(--accent)}#terminal-tabs [data-tab-drop=after]{box-shadow:inset -3px 0 var(--accent)}
@@ -46,3 +46,9 @@
 .terminal-log-headings{font-size:12px;align-items:center;text-align:center}
 .terminal-log-headings .terminal-log-columns{border:1px solid transparent}
 #terminal-logs .terminal-log-row button{margin:0;min-width:0}
+
+.sftp-progress{margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#191f2a}
+.sftp-progress-details{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px}
+.sftp-progress-file{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sftp-progress-stats{flex:none;color:var(--accent);font-variant-numeric:tabular-nums}
+.sftp-progress progress{display:block;width:100%;height:8px;margin-top:8px;accent-color:var(--accent)}
