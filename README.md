@@ -6,7 +6,7 @@ LocalTerm is a local SSH client for macOS and Windows with a portable, password-
 
 ## Download
 
-Get the macOS Apple Silicon ZIP, Windows x64 portable EXE or Windows ZIP from [Release 1.8.12](https://github.com/x0r3n/LocalTerm/releases/tag/v1.8.12). The release includes source and SHA-256 checksums. The Mac build is ad hoc signed and not notarized; Windows builds are unsigned.
+Get the macOS Apple Silicon ZIP, Windows x64 portable EXE or Windows ZIP from [Release 1.8.13](https://github.com/x0r3n/LocalTerm/releases/tag/v1.8.13). The release includes source and SHA-256 checksums. The Mac build is ad hoc signed and not notarized; Windows builds are unsigned.
 
 See the [macOS guide](docs/macos.md) and [Windows guide](docs/windows.md) for installation, shortcuts and usage.
 
@@ -85,3 +85,9 @@ The SFTP host search, host selector, and Connect button now share a compact row,
 - **Return to session** is available immediately when opening SFTP from a terminal.
 - Use **⌘+/⌘−/⌘0** on macOS or **Ctrl+/Ctrl−/Ctrl+0** on Windows to change or reset the focused terminal’s font size independently.
 - The macOS updater removes the backup it created once the updated window loads. An upgrade initiated from an older updater may still leave a backup.
+
+## Terminal keyword highlighting (1.8.13)
+
+- Open **Vault settings → Keyword highlighting** and enable it to color errors, warnings, OK, info, debug, and IP or MAC addresses in terminal output.
+- Choose a color for each category, or use **Add keyword** to set a color for a custom word or phrase.
+- Settings are stored in the encrypted vault and apply to open terminals when saved. Copied text and terminal logs retain the original text. Highlighting is off by default and applies to the normal terminal screen.

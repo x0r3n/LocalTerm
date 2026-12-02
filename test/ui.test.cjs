@@ -39,6 +39,7 @@ async function setup({ deferConnect = false, platform = 'darwin', initialHosts =
     throw Error('Unexpected API method: ' + name);
   } };
   w.eval(fs.readFileSync(path.join(__dirname, '../src/terminal-themes.js'), 'utf8'));
+  w.eval(fs.readFileSync(path.join(__dirname, '../src/terminal-keywords.js'), 'utf8'));
   w.eval(fs.readFileSync(path.join(__dirname, '../src/renderer.js'), 'utf8')+'\n'+fs.readFileSync(path.join(__dirname, '../src/file-browser.js'), 'utf8'));
   await tick();
   const submit = id => w.document.getElementById(id).dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
@@ -470,6 +471,38 @@ uiTest('update progress stays above settings until the updater clears it', async
   showProgress({stage: 'idle'});
   assert.equal(dialog.open, false);
  } finally {
+  ui.dom.window.close();
+ }
+});
+uiTest('vault settings save configurable keyword highlights and clear custom rules on lock',async()=>{
+ const ui=await setup();
+ try{
+  await unlock(ui);
+  ui.click('vault-menu');
+  const doc=ui.w.document;
+  const enabled=doc.getElementById('terminal-keywords-enabled');
+  assert.equal(enabled.checked,false);
+  assert.equal(doc.querySelectorAll('#terminal-keyword-colors input[type=color]').length,6);
+  enabled.click();
+  assert.equal(doc.getElementById('terminal-keywords-rules').disabled,false);
+  ui.click('add-terminal-keyword');
+  const row=doc.querySelector('.keyword-rule');
+  row.querySelector('input[type=text]').value='  Deploy complete  ';
+  row.querySelector('input[type=color]').value='#13ceda';
+  doc.querySelector('#terminal-keyword-colors [name=error]').value='#be1620';
+  ui.submit('terminal-keywords-form');
+  await tick();
+  assert.equal(ui.getData().settings.terminalKeywords.enabled,true);
+  assert.equal(ui.getData().settings.terminalKeywords.colors.error,'#be1620');
+  assert.deepEqual(ui.getData().settings.terminalKeywords.custom,[{keyword:'Deploy complete',color:'#13ceda'}]);
+  ui.click('close-settings');
+  ui.click('vault-menu');
+  assert.equal(doc.querySelector('.keyword-rule input[type=text]').value,'Deploy complete');
+  ui.click('close-settings');
+  ui.click('lock');
+  await tick();
+  assert.equal(doc.querySelectorAll('.keyword-rule').length,0);
+ }finally{
   ui.dom.window.close();
  }
 });

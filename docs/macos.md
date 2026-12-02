@@ -4,7 +4,7 @@
 
 ## Installation
 
-Download the [Apple Silicon ZIP](https://github.com/x0r3n/LocalTerm/releases/download/v1.8.12/LocalTerm-1.8.12-Mac-AppleSilicon.zip), extract it and copy `LocalTerm.app` to Applications. This build is for Apple Silicon, not Intel Macs. Quit the old version before replacing it; keep your vault file. The build is ad hoc signed and not notarized. Node.js and Electron are not needed to run it.
+Download the [Apple Silicon ZIP](https://github.com/x0r3n/LocalTerm/releases/download/v1.8.13/LocalTerm-1.8.13-Mac-AppleSilicon.zip), extract it and copy `LocalTerm.app` to Applications. This build is for Apple Silicon, not Intel Macs. Quit the old version before replacing it; keep your vault file. The build is ad hoc signed and not notarized. Node.js and Electron are not needed to run it.
 
 If macOS blocks an app downloaded from a trusted source, remove its quarantine attribute after copying it to Applications:
 
@@ -121,3 +121,9 @@ The SFTP host search, host selector, and Connect button now share a compact row,
 - **Return to session** is available immediately when opening SFTP from a terminal.
 - Use **⌘+/⌘−/⌘0** on macOS or **Ctrl+/Ctrl−/Ctrl+0** on Windows to change or reset the focused terminal’s font size independently.
 - The macOS updater removes the backup it created once the updated window loads. An upgrade initiated from an older updater may still leave a backup.
+
+## Terminal keyword highlighting (1.8.13)
+
+- Open **Vault settings → Keyword highlighting** and enable it to color errors, warnings, OK, info, debug, and IP or MAC addresses in terminal output.
+- Choose a color for each category, or use **Add keyword** to set a color for a custom word or phrase.
+- Settings are stored in the encrypted vault and apply to open terminals when saved. Copied text and terminal logs retain the original text. Highlighting is off by default and applies to the normal terminal screen.

@@ -2,6 +2,7 @@
 const crypto = require('node:crypto');
 const {resolveRoute}=require('./ssh-route.cjs');
 const {validate:validateTerminalTheme}=require('./terminal-themes.js');
+const {validate:validateKeywordHighlights}=require('./terminal-keywords.js');
 const {validateLockSettings}=require('./auto-lock.cjs');
 const { validateRule } = require('./forwarding.cjs');
 const fs = require('node:fs/promises');
@@ -14,6 +15,7 @@ const digest = b => crypto.createHash('sha256').update(b).digest('hex');
 function validate(data) {
  if (!data || !Array.isArray(data.hosts) || !Array.isArray(data.keys) || !Array.isArray(data.snippets) || !data.knownHosts || typeof data.knownHosts !== 'object' || Array.isArray(data.knownHosts)) throw Error('Invalid vault contents.');
  validateLockSettings(data.settings);
+ validateKeywordHighlights(data.settings?.terminalKeywords);
  const logLines=data.settings?.terminalLogLines;if(logLines!==undefined&&(!Number.isInteger(logLines)||logLines<100||logLines>10000))throw Error('Invalid terminal log line limit.');
  const clipboard=data.settings?.terminalClipboard;if(clipboard!==undefined&&(!clipboard||typeof clipboard!=='object'||Array.isArray(clipboard)||typeof clipboard.enabled!=='boolean'))throw Error('Invalid terminal clipboard settings.');
  const normalized=structuredClone(data);

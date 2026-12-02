@@ -9,8 +9,8 @@ async function call(method, payload = {}) { const result = await window.api.call
 function action(fn) { return async event => { try { await fn(event); } catch (error) { notify(error.message || String(error)); } }; }
 function el(tag, className, text) { const e = document.createElement(tag); if (className) e.className = className; if (text !== undefined) e.textContent = text; return e; }
 function button(text, className, fn) { const b = el('button', className, text); b.type = 'button'; b.addEventListener('click', action(fn)); return b; }
-function closeSessions() {window.sftpBrowser?.reset();hideTerminalMenu();state.workspaces.clear();state.activeWorkspace=null;state.pickerTabs.clear();state.activePicker=null;$('host-picker').hidden=true;$('host-picker-search').value='';$('host-picker-results').replaceChildren(); clearTerminalDrag();state.dockTree=null; for (const session of state.sessions.values()) { session.term.dispose(); session.unobserve?.(); } for(const timer of logTimers.values())clearTimeout(timer);logTimers.clear();$('terminal-logs').replaceChildren();$('terminal-logs').hidden=true;state.sessions.clear(); state.active = null; state.slots=[]; state.focusSlot=0; $('workspace').classList.remove('terminal-mode'); $('terminal-tabs').replaceChildren(); $('terminal-panes').replaceChildren();updateReturnButton(); }
-function applyVault(result) { if (!result || result.canceled || result.cancelled) return; const wasLocked = state.locked; Object.assign(state, result); $('welcome').hidden = !state.locked; $('workspace').hidden = state.locked; if (state.locked) { state.epoch++; state.data = null; state.forwards.clear(); closeSessions(); for (const dialog of document.querySelectorAll('dialog[open]:not(#update-progress)')) dialog.close(); $('editor-fields').replaceChildren(); $('editor-form').onsubmit=null; $('items').replaceChildren(); $('file-list').replaceChildren(); $('new-password').value = '';$('import-password').value=''; $('create-password').value = ''; $('create-confirm').value = ''; $('vault-password').value = ''; $('selected-file').hidden = !state.path; $('selected-file').textContent = state.path || ''; $('unlock-button').textContent = state.path ? 'Unlock vault' : 'Open encrypted vault'; $('vault-password').focus(); } else { state.data.forwards ||= []; if (wasLocked) { state.view = 'hosts'; state.group = ''; $('search').value = ''; } $('vault-password').value = ''; $('vault-path').textContent = state.path; $('vault-path').title = state.path; $('settings-path').textContent = state.path; render(); if(wasLocked){refreshForwards();focusHostSearch();call('update:check',{manual:false}).catch(()=>{});}if(result.preferenceWarning)notify(result.preferenceWarning); } }
+function closeSessions() {window.sftpBrowser?.reset();hideTerminalMenu();state.workspaces.clear();state.activeWorkspace=null;state.pickerTabs.clear();state.activePicker=null;$('host-picker').hidden=true;$('host-picker-search').value='';$('host-picker-results').replaceChildren(); clearTerminalDrag();state.dockTree=null; for (const session of state.sessions.values()) { session.unobserve?.(); session.term.dispose(); } for(const timer of logTimers.values())clearTimeout(timer);logTimers.clear();$('terminal-logs').replaceChildren();$('terminal-logs').hidden=true;state.sessions.clear(); state.active = null; state.slots=[]; state.focusSlot=0; $('workspace').classList.remove('terminal-mode'); $('terminal-tabs').replaceChildren(); $('terminal-panes').replaceChildren();updateReturnButton(); }
+function applyVault(result) { if (!result || result.canceled || result.cancelled) return; const wasLocked = state.locked; Object.assign(state, result); $('welcome').hidden = !state.locked; $('workspace').hidden = state.locked; if (state.locked) { state.epoch++; state.data = null; state.forwards.clear(); closeSessions(); for (const dialog of document.querySelectorAll('dialog[open]:not(#update-progress)')) dialog.close(); $('editor-fields').replaceChildren(); $('terminal-custom-keywords').replaceChildren(); $('editor-form').onsubmit=null; $('items').replaceChildren(); $('file-list').replaceChildren(); $('new-password').value = '';$('import-password').value=''; $('create-password').value = ''; $('create-confirm').value = ''; $('vault-password').value = ''; $('selected-file').hidden = !state.path; $('selected-file').textContent = state.path || ''; $('unlock-button').textContent = state.path ? 'Unlock vault' : 'Open encrypted vault'; $('vault-password').focus(); } else { state.data.forwards ||= []; if (wasLocked) { state.view = 'hosts'; state.group = ''; $('search').value = ''; } $('vault-password').value = ''; $('vault-path').textContent = state.path; $('vault-path').title = state.path; $('settings-path').textContent = state.path; render(); if(wasLocked){refreshForwards();focusHostSearch();call('update:check',{manual:false}).catch(()=>{});}if(result.preferenceWarning)notify(result.preferenceWarning); } }
 async function save(data) { const result = await call('vault:save', { data }); state.data = result?.data || data; applyTerminalThemes(); render(); }
 function focusHostSearch(){if(!state.locked&&state.view==='hosts'&&!$('library').hidden&&!document.querySelector('dialog[open]'))$('search').focus({preventScroll:true});}
 function switchView(view) { state.view = view; state.group = ''; $('search').value = ''; render();if(view==='hosts')focusHostSearch(); }
@@ -116,6 +116,82 @@ function editTerminalTheme(fields,item){
 function applySessionTheme(session){const host=state.data?.hosts.find(h=>h.id===session.host.id)||session.host;const palette=window.LocalTermThemes.resolve(host.terminalTheme);session.term.options.theme=palette;session.content.style.backgroundColor=palette.background;session.pane.style.backgroundColor=palette.background;}
 function applyTerminalThemes(){for(const session of state.sessions.values())applySessionTheme(session);}
 
+const terminalKeywords=window.LocalTermKeywords;
+function applyKeywordHighlights(session){
+ session.keywordHighlights?.dispose();
+ const settings=terminalKeywords.resolve(state.data?.settings?.terminalKeywords);
+ session.keywordHighlights=settings.enabled?terminalKeywords.decorate(session.term,settings):null;
+}
+function addKeywordRow(entry){
+ const row=el('div','keyword-rule');
+ const input=el('input');
+ input.type='text';
+ input.placeholder='Keyword or phrase';
+ input.setAttribute('aria-label','Custom keyword');
+ input.maxLength=terminalKeywords.maxLength;
+ input.required=true;
+ input.spellcheck=false;
+ input.autocomplete='off';
+ input.value=entry.keyword;
+ const picker=el('input');
+ picker.type='color';
+ picker.value=entry.color;
+ picker.setAttribute('aria-label','Custom keyword color');
+ const remove=button('Remove','subtle',()=>{
+  row.remove();
+  $('add-terminal-keyword').disabled=false;
+ });
+ row.append(input,picker,remove);
+ $('terminal-custom-keywords').append(row);
+ $('add-terminal-keyword').disabled=$('terminal-custom-keywords').childElementCount>=terminalKeywords.maxCustom;
+ return input;
+}
+function editKeywordSettings(){
+ const settings=terminalKeywords.resolve(state.data?.settings?.terminalKeywords);
+ const colors=$('terminal-keyword-colors');
+ colors.replaceChildren();
+ $('terminal-keywords-enabled').checked=settings.enabled;
+ $('terminal-keywords-rules').disabled=!settings.enabled;
+ for(const [id,category] of Object.entries(terminalKeywords.categories)){
+  const label=el('label','keyword-color-row',category.label);
+  const picker=el('input');
+  picker.type='color';
+  picker.name=id;
+  picker.value=settings.colors[id];
+  label.append(picker);
+  colors.append(label);
+ }
+ $('terminal-custom-keywords').replaceChildren();
+ $('add-terminal-keyword').disabled=false;
+ for(const entry of settings.custom)addKeywordRow(entry);
+}
+$('terminal-keywords-enabled').addEventListener('change',()=>{
+ $('terminal-keywords-rules').disabled=!$('terminal-keywords-enabled').checked;
+});
+$('add-terminal-keyword').addEventListener('click',()=>{
+ addKeywordRow({keyword:'',color:terminalKeywords.categories.info.color}).focus();
+});
+$('terminal-keywords-form').addEventListener('submit',action(async event=>{
+ event.preventDefault();
+ const enabled=$('terminal-keywords-enabled').checked;
+ const colors=Object.fromEntries([...$('terminal-keyword-colors').querySelectorAll('input')].map(input=>[input.name,input.value]));
+ const custom=[...$('terminal-custom-keywords').children].map(row=>({
+  keyword:row.querySelector('input[type=text]').value.trim(),
+  color:row.querySelector('input[type=color]').value
+ }));
+ const settings={enabled,colors,custom};
+ terminalKeywords.validate(settings);
+ const data=structuredClone(state.data);
+ data.settings ||= {};
+ data.settings.terminalKeywords=settings;
+ $('save-terminal-keywords').disabled=true;
+ try{
+  await save(data);
+  for(const session of state.sessions.values())applyKeywordHighlights(session);
+  notify('Keyword highlighting settings saved.',true);
+ }finally{$('save-terminal-keywords').disabled=false;}
+}));
+
 function editJumpHosts(fields,item){
  const section=el('div','jump-host-editor');section.append(el('label',null,'Jump hosts (in connection order)'));
  let ids=[...(item?.jumpHostIds??(item?.jumpHostId?[item.jumpHostId]:[]))];
@@ -216,11 +292,11 @@ function installTerminalClipboard(session){
 }
 async function connect(host,pickerId=null) {
  saveWorkspace();const epoch=state.epoch;state.activePicker=null;$('host-picker').hidden=true;$('terminal-tools').hidden=false;$('terminal-panes').hidden=false;terminalMode();
- const term=new Terminal({theme:window.LocalTermThemes.resolve(host.terminalTheme),fontFamily:'Menlo, Monaco, Consolas, monospace',fontSize:defaultTerminalFontSize,cursorBlink:true,scrollback:10000});const fit=new FitAddon.FitAddon();term.loadAddon(fit);const pane=el('div','terminal-pane active connecting');const heading=el('div','pane-heading');heading.append(el('span',null,`Connecting to ${host.label}…`));const content=el('div','terminal-content');pane.style.backgroundColor=content.style.backgroundColor=window.LocalTermThemes.resolve(host.terminalTheme).background;// FitAddon measures xterm's parent. Keep the visual padding outside that parent.
+ const term=new Terminal({theme:window.LocalTermThemes.resolve(host.terminalTheme),fontFamily:'Menlo, Monaco, Consolas, monospace',fontSize:defaultTerminalFontSize,allowProposedApi:true,cursorBlink:true,scrollback:10000});const fit=new FitAddon.FitAddon();term.loadAddon(fit);const pane=el('div','terminal-pane active connecting');const heading=el('div','pane-heading');heading.append(el('span',null,`Connecting to ${host.label}…`));const content=el('div','terminal-content');pane.style.backgroundColor=content.style.backgroundColor=window.LocalTermThemes.resolve(host.terminalTheme).background;// FitAddon measures xterm's parent. Keep the visual padding outside that parent.
  const mount=el('div','terminal-mount');content.append(mount);pane.append(heading,content);$('terminal-panes').append(pane);const replaced=state.sessions.get(state.slots[state.focusSlot]);replaced?.pane.classList.remove('active');pane.style.order=String(state.focusSlot);$('terminal-panes').querySelectorAll('.empty-terminal').forEach(p=>p.remove());term.open(mount);fit.fit();term.writeln('Connecting…');
  let result;try{result=await call('ssh:connect',{hostId:host.id,cols:term.cols,rows:term.rows});}catch(e){term.dispose();pane.remove();if(!state.locked){if(pickerId&&state.pickerTabs.has(pickerId))showHostPicker(pickerId);else if(state.sessions.size)renderTerminals();else render();}throw e;}
  if(state.locked||epoch!==state.epoch||(pickerId&&!state.pickerTabs.has(pickerId))){await call('ssh:close',{id:result.id}).catch(()=>{});term.dispose();pane.remove();if(!state.locked){if(state.activePicker)showHostPicker(state.activePicker);else if(state.sessions.size)renderTerminals();else render();}return;}
- if(pickerId)state.pickerTabs.delete(pickerId);pane.classList.remove('connecting');const session={id:result.id,term,fit,pane,heading,content,host,closed:false};terminalMenu(heading,()=>session.id);state.sessions.set(result.id,session);applySessionTheme(session);installTerminalClipboard(session);makeTerminalDropTarget(pane,()=>state.slots.indexOf(session.id));pane.addEventListener('pointerdown',()=>focusPane(session.id,false));pane.addEventListener('focusin',()=>focusPane(session.id,false));term.onData(data=>{if(!session.closed)call('ssh:data',{id:session.id,data}).catch(e=>notify(e.message));});const observer = new ResizeObserver(() => {
+ if(pickerId)state.pickerTabs.delete(pickerId);pane.classList.remove('connecting');const session={id:result.id,term,fit,pane,heading,content,host,closed:false};terminalMenu(heading,()=>session.id);state.sessions.set(result.id,session);applySessionTheme(session);applyKeywordHighlights(session);installTerminalClipboard(session);makeTerminalDropTarget(pane,()=>state.slots.indexOf(session.id));pane.addEventListener('pointerdown',()=>focusPane(session.id,false));pane.addEventListener('focusin',()=>focusPane(session.id,false));term.onData(data=>{if(!session.closed)call('ssh:data',{id:session.id,data}).catch(e=>notify(e.message));});const observer = new ResizeObserver(() => {
   if (state.locked || $('sessions').hidden || $('terminal-panes').hidden || !pane.classList.contains('active')) return;
   const {cols, rows} = term;
   fit.fit();
@@ -229,7 +305,7 @@ async function connect(host,pickerId=null) {
   }
  });
  observer.observe(mount);
- session.unobserve = () => observer.disconnect();
+ session.unobserve = () => {observer.disconnect();session.keywordHighlights?.dispose();};
  try{await call('ssh:start',{id:session.id});}catch(error){session.closed=true;await closeSession(session.id);if(!state.locked&&!/Session is closed/.test(error.message))throw error;return;}if(state.locked||state.sessions.get(session.id)!==session)return;saveWorkspace();singleSession(session.id);renderTerminals();
 }
 function updateReturnButton(){const button=$('return-session-top');button.hidden=state.locked||!state.sessions.size;button.textContent=`›_ Return to session (${state.sessions.size}) · ${shortcutLabel}R`;button.title=state.sessions.get(state.active)?.host.label||'Return to the last terminal';}
@@ -279,7 +355,7 @@ for(const id of ['close-editor','cancel-editor'])$(id).addEventListener('click',
 function updateLockControls(){for(const id of ['auto-lock-minutes','auto-lock-screen','auto-lock-suspend'])$(id).disabled=!$('auto-lock-enabled').checked;}
 $('auto-lock-enabled').addEventListener('change',updateLockControls);
 $('auto-lock-form').addEventListener('submit',action(async event=>{event.preventDefault();const idleMinutes=Number($('auto-lock-minutes').value);if(!Number.isInteger(idleMinutes)||idleMinutes<1||idleMinutes>1440)throw Error('Choose a timeout between 1 and 1440 minutes.');const data=structuredClone(state.data);data.settings ||= {};data.settings.autoLock={enabled:$('auto-lock-enabled').checked,idleMinutes,onScreenLock:$('auto-lock-screen').checked,onSuspend:$('auto-lock-suspend').checked};$('save-auto-lock').disabled=true;try{await save(data);notify('Automatic locking settings saved.',true);}finally{$('save-auto-lock').disabled=false;}}));
-$('vault-menu').addEventListener('click',()=>{const settings={enabled:true,idleMinutes:15,onScreenLock:true,onSuspend:true,...state.data?.settings?.autoLock};$('auto-lock-enabled').checked=settings.enabled;$('auto-lock-minutes').value=settings.idleMinutes;$('auto-lock-screen').checked=settings.onScreenLock;$('auto-lock-suspend').checked=settings.onSuspend;updateLockControls();$('terminal-log-lines').value=state.data?.settings?.terminalLogLines||2000;$('terminal-clipboard-enabled').checked=state.data?.settings?.terminalClipboard?.enabled!==false;$('settings-path').textContent=state.path;$('settings').showModal();});$('close-settings').addEventListener('click',()=>$('settings').close());
+$('vault-menu').addEventListener('click',()=>{const settings={enabled:true,idleMinutes:15,onScreenLock:true,onSuspend:true,...state.data?.settings?.autoLock};$('auto-lock-enabled').checked=settings.enabled;$('auto-lock-minutes').value=settings.idleMinutes;$('auto-lock-screen').checked=settings.onScreenLock;$('auto-lock-suspend').checked=settings.onSuspend;updateLockControls();$('terminal-log-lines').value=state.data?.settings?.terminalLogLines||2000;$('terminal-clipboard-enabled').checked=state.data?.settings?.terminalClipboard?.enabled!==false;$('settings-path').textContent=state.path;editKeywordSettings();$('settings').showModal();});$('close-settings').addEventListener('click',()=>$('settings').close());
 $('terminal-clipboard-form').addEventListener('submit',action(async event=>{event.preventDefault();const data=structuredClone(state.data);data.settings ||= {};data.settings.terminalClipboard={enabled:$('terminal-clipboard-enabled').checked};$('save-terminal-clipboard').disabled=true;try{await save(data);notify('Terminal clipboard settings saved.',true);}finally{$('save-terminal-clipboard').disabled=false;}}));
 $('save-copy').addEventListener('click',action(async()=>{const result=await call('vault:saveAs');if(result?.path){state.path=result.path;$('vault-path').textContent=state.path;$('settings-path').textContent=state.path;}if(result&&!result.canceled&&!result.cancelled)notify('Encrypted vault copy saved.',true);}));
 $('open-another').addEventListener('click',action(async()=>{if(state.sessions.size&&!confirm('Opening another vault will close your active sessions. Continue?'))return;const result=await call('vault:open');if(result&&!result.canceled&&!result.cancelled){$('settings').close();closeSessions();applyVault(result);}}));
