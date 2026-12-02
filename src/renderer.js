@@ -129,6 +129,21 @@ function editJumpHosts(fields,item){
  search.addEventListener('input',draw);select.addEventListener('change',()=>{if(select.value)ids.push(select.value);search.value='';draw();});section.append(list,search,select,matches,el('p','muted','Each jump host uses its own saved credentials and SSH fingerprint. Its own jump route is followed first.'));fields.append(section);fields.jumpHostIds=()=>[...ids];draw();
 }
 function terminalMode(){$('terminal-logs').hidden=true;$('sftp-browser').hidden=true; $('workspace').classList.add('terminal-mode'); $('library').hidden=true; $('sessions').hidden=false; }
+const defaultTerminalFontSize=13;
+function zoomTerminal(direction){
+ if(state.locked||state.activePicker||$('sessions').hidden||document.querySelector('dialog[open]'))return;
+ const session=state.sessions.get(state.active);
+ if(!session?.pane.classList.contains('active'))return;
+ const size=session.term.options.fontSize;
+ const next=direction==='reset'?defaultTerminalFontSize:Math.min(36,Math.max(8,size+(direction==='in'?1:-1)));
+ if(next===size)return;
+ session.term.options.fontSize=next;
+ requestAnimationFrame(()=>{
+  if(state.sessions.get(session.id)!==session||$('sessions').hidden||$('terminal-panes').hidden||!session.pane.classList.contains('active'))return;
+  session.fit.fit();
+  if(!session.closed)call('ssh:resize',{id:session.id,cols:session.term.cols,rows:session.term.rows}).catch(()=>{});
+ });
+}
 function fitVisible(){for(const id of state.slots){const s=state.sessions.get(id);if(s){s.fit.fit();if(!s.closed)call('ssh:resize',{id:s.id,cols:s.term.cols,rows:s.term.rows}).catch(()=>{});}}}
 // Each split belongs to one tab. The live layout is saved before switching tabs.
 function saveWorkspace(){
@@ -201,7 +216,7 @@ function installTerminalClipboard(session){
 }
 async function connect(host,pickerId=null) {
  saveWorkspace();const epoch=state.epoch;state.activePicker=null;$('host-picker').hidden=true;$('terminal-tools').hidden=false;$('terminal-panes').hidden=false;terminalMode();
- const term=new Terminal({theme:window.LocalTermThemes.resolve(host.terminalTheme),fontFamily:'Menlo, Monaco, Consolas, monospace',fontSize:13,cursorBlink:true,scrollback:10000});const fit=new FitAddon.FitAddon();term.loadAddon(fit);const pane=el('div','terminal-pane active connecting');const heading=el('div','pane-heading');heading.append(el('span',null,`Connecting to ${host.label}…`));const content=el('div','terminal-content');pane.style.backgroundColor=content.style.backgroundColor=window.LocalTermThemes.resolve(host.terminalTheme).background;// FitAddon measures xterm's parent. Keep the visual padding outside that parent.
+ const term=new Terminal({theme:window.LocalTermThemes.resolve(host.terminalTheme),fontFamily:'Menlo, Monaco, Consolas, monospace',fontSize:defaultTerminalFontSize,cursorBlink:true,scrollback:10000});const fit=new FitAddon.FitAddon();term.loadAddon(fit);const pane=el('div','terminal-pane active connecting');const heading=el('div','pane-heading');heading.append(el('span',null,`Connecting to ${host.label}…`));const content=el('div','terminal-content');pane.style.backgroundColor=content.style.backgroundColor=window.LocalTermThemes.resolve(host.terminalTheme).background;// FitAddon measures xterm's parent. Keep the visual padding outside that parent.
  const mount=el('div','terminal-mount');content.append(mount);pane.append(heading,content);$('terminal-panes').append(pane);const replaced=state.sessions.get(state.slots[state.focusSlot]);replaced?.pane.classList.remove('active');pane.style.order=String(state.focusSlot);$('terminal-panes').querySelectorAll('.empty-terminal').forEach(p=>p.remove());term.open(mount);fit.fit();term.writeln('Connecting…');
  let result;try{result=await call('ssh:connect',{hostId:host.id,cols:term.cols,rows:term.rows});}catch(e){term.dispose();pane.remove();if(!state.locked){if(pickerId&&state.pickerTabs.has(pickerId))showHostPicker(pickerId);else if(state.sessions.size)renderTerminals();else render();}throw e;}
  if(state.locked||epoch!==state.epoch||(pickerId&&!state.pickerTabs.has(pickerId))){await call('ssh:close',{id:result.id}).catch(()=>{});term.dispose();pane.remove();if(!state.locked){if(state.activePicker)showHostPicker(state.activePicker);else if(state.sessions.size)renderTerminals();else render();}return;}
@@ -272,6 +287,7 @@ $('password-form').addEventListener('submit',action(async event=>{event.preventD
 $('back-library').addEventListener('click',render);$('terminal-layout').addEventListener('change',e=>setLayout(e.target.value));$('terminal-lock').addEventListener('click',action(async()=>{for(const session of state.sessions.values())await persistTerminalLog(session);await call('vault:lock');applyVault({locked:true,path:state.path});}));$('files-button').addEventListener('click',action(async()=>{$('remote-path').value='.';await listFiles();$('files').showModal();}));$('close-files').addEventListener('click',()=>$('files').close());$('remote-path-form').addEventListener('submit',action(async event=>{event.preventDefault();await listFiles();}));$('upload-file').addEventListener('click',action(async()=>{await call('sftp:upload',{id:state.active,path:$('remote-path').value||'.'});await listFiles();}));
 $('return-session-top').addEventListener('click',returnToSession);
 window.api.on('session:return',returnToSession);
+window.api.on('terminal:zoom',zoomTerminal);
 window.api.on('forward:status',updateForwardStatus);
 window.api.on('ssh:data',payload=>{const session=state.sessions.get(payload.id);if(session)session.term.write(payload.data,()=>scheduleTerminalLog(session));});window.api.on('ssh:error',payload=>{const session=state.sessions.get(payload.id);session?.term.writeln('\r\n\x1b[31m'+String(payload.message).replace(/[\x00-\x1f\x7f]/g,'')+'\x1b[0m');notify(payload.message);});window.api.on('ssh:closed',payload=>{const session=state.sessions.get(payload.id);if(!session)return;session.closed=true;if(!session.closing)handleSessionClosed(payload.id).catch(error=>notify(error.message));});window.api.on('vault:locked',()=>applyVault({locked:true,path:state.path}));
 call('vault:state').then(applyVault).catch(e=>notify(e.message));
@@ -380,11 +396,15 @@ function scheduleTerminalLog(session){if(logTimers.has(session.id))return;logTim
 async function persistTerminalLog(session){if(!session||session.logDisabled||state.locked)return;const logEpoch=state.epoch;clearTimeout(logTimers.get(session.id));logTimers.delete(session.id);if(session.term.buffer)await new Promise(resolve=>session.term.write('',resolve));if(state.locked||logEpoch!==state.epoch)return;const b=session.term.buffer?.active;if(!b)return;const lines=[],limit=state.data.settings?.terminalLogLines||2000;for(let i=Math.max(0,b.length-limit);i<b.length;i++)lines.push(b.getLine(i)?.translateToString(true)||'');try{await call('logs:save',{id:session.id,host:session.host.label,username:session.host.username,text:lines.join('\n')});}catch(e){if(!state.locked)notify('Terminal log could not be saved: '+e.message);}}
 $('terminal-logs-form').onsubmit=action(async e=>{e.preventDefault();const lines=Number($('terminal-log-lines').value);await call('logs:settings',{lines});state.data.settings ||= {};state.data.settings.terminalLogLines=lines;notify('Terminal log settings saved.',true);});
 $('terminal-logs-open').onclick=action(async()=>{
+ const epoch=state.epoch;
+ const root=$('terminal-logs');
+ const previousSearch=root.querySelector('.terminal-log-search')?.value||'';
  for(const session of state.sessions.values())await persistTerminalLog(session);
+ if(state.locked||epoch!==state.epoch)return;
  const logs=await call('logs:list');
+ if(state.locked||epoch!==state.epoch)return;
  render();
  $('library').hidden=true;
- const root=$('terminal-logs');
  root.hidden=false;
  root.replaceChildren(el('h1',null,'Terminal logs'),el('p','muted','Recent output is encrypted and stored on this computer. Select a session to view it.'));
  root.append(
@@ -407,6 +427,13 @@ $('terminal-logs-open').onclick=action(async()=>{
    root.append(el('p',null,'No terminal logs yet.'));
    return;
  }
+ const filter=el('input','terminal-log-search');
+ filter.type='search';
+ filter.placeholder='Search logs by host…';
+ filter.setAttribute('aria-label','Search logs by host');
+ filter.value=previousSearch;
+ const noMatches=el('p','muted','No logs match this host.');
+ noMatches.setAttribute('role','status');
  const list=el('div','terminal-log-list');
  const headings=el('div','terminal-log-row terminal-log-headings muted');
  const labels=el('div','terminal-log-columns');
@@ -415,10 +442,13 @@ $('terminal-logs-open').onclick=action(async()=>{
  list.append(headings);
  const output=el('pre');
  output.hidden=true;
+ const entries=[];
+ let openRow=null;
  for(const log of logs){
    const date=new Date(log.updated).toLocaleString();
    const row=el('div','terminal-log-row');
    const open=button(undefined,'terminal-log-columns',()=>{
+     openRow=row;
      output.textContent=log.text;
      output.hidden=false;
    });
@@ -437,6 +467,21 @@ $('terminal-logs-open').onclick=action(async()=>{
    remove.setAttribute('aria-label',`Delete log for ${log.host} from ${date}`);
    row.append(open,remove);
    list.append(row);
+   entries.push({row,host:String(log.host||'').toLowerCase()});
  }
- root.append(list,output);
+ function filterLogs(){
+   const query=filter.value.trim().toLowerCase();
+   for(const {row,host} of entries)row.hidden=!host.includes(query);
+   list.hidden=entries.every(({row})=>row.hidden);
+   noMatches.hidden=!list.hidden;
+   if(openRow?.hidden){
+     openRow=null;
+     output.hidden=true;
+     output.textContent='';
+   }
+ }
+ filter.addEventListener('input',filterLogs);
+ root.append(filter,list,noMatches,output);
+ filterLogs();
+ filter.focus({preventScroll:true});
 });

@@ -6,7 +6,7 @@ LocalTerm is a local SSH client for macOS and Windows with a portable, password-
 
 ## Download
 
-Get the macOS Apple Silicon ZIP, Windows x64 portable EXE or Windows ZIP from [Release 1.8.11](https://github.com/x0r3n/LocalTerm/releases/tag/v1.8.11). The release includes source and SHA-256 checksums. The Mac build is ad hoc signed and not notarized; Windows builds are unsigned.
+Get the macOS Apple Silicon ZIP, Windows x64 portable EXE or Windows ZIP from [Release 1.8.12](https://github.com/x0r3n/LocalTerm/releases/tag/v1.8.12). The release includes source and SHA-256 checksums. The Mac build is ad hoc signed and not notarized; Windows builds are unsigned.
 
 See the [macOS guide](docs/macos.md) and [Windows guide](docs/windows.md) for installation, shortcuts and usage.
 
@@ -78,3 +78,10 @@ The SFTP host search, host selector, and Connect button now share a compact row,
 
 - Open the two-pane SFTP browser from the terminal bar, between **Workspace** and the terminal tabs. **Return to session** brings you back to the open terminal.
 - Uploads and downloads display the active file’s percentage and transfer speed. For a batch, the indicator also shows the current file number.
+
+## Terminal controls and macOS updater cleanup (1.8.12)
+
+- Filter **Terminal logs** by host name.
+- **Return to session** is available immediately when opening SFTP from a terminal.
+- Use **⌘+/⌘−/⌘0** on macOS or **Ctrl+/Ctrl−/Ctrl+0** on Windows to change or reset the focused terminal’s font size independently.
+- The macOS updater removes the backup it created once the updated window loads. An upgrade initiated from an older updater may still leave a backup.

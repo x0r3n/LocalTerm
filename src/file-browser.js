@@ -71,6 +71,7 @@
   $('library').hidden=true;
   $('sessions').hidden=true;
   root.hidden=false;
+  updateReturnButton();
   hostsList();
   if(!panes.local.path)run(()=>load('local',''));
  }

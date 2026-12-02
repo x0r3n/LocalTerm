@@ -1,0 +1,1 @@
+77373cbe7bc2ae0f336b1c3603b9407f0e7a00c15d5179fb79ac0f3039c0b6b8  LocalTerm-1.8.12-source.zip

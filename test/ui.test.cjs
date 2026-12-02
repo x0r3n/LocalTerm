@@ -132,6 +132,19 @@ uiTest('terminal log rows keep date, host, user and delete separate from the out
      row.firstElementChild.click();
      assert.equal(root.querySelector('pre').textContent,logs[index].text);
    }
+   const filter=root.querySelector('input[type=search]');
+   const search=value=>{
+     filter.value=value;
+     filter.dispatchEvent(new ui.w.Event('input'));
+   };
+   search('  SHORT ');
+   assert.deepEqual(rows.map(row=>row.hidden),[false,true]);
+   assert.equal(root.querySelector('pre').hidden,true);
+   search('another-user');
+   assert.ok(rows.every(row=>row.hidden));
+   assert.match(root.textContent,/No logs match this host/);
+   search('');
+   assert.ok(rows.every(row=>!row.hidden));
  } finally {
    ui.dom.window.close();
  }
@@ -320,6 +333,30 @@ uiTest('custom theme color controls preview, validate, persist and initialize a 
  const ui=await setup();await unlock(ui);await addHost(ui,'Alpha');const d=ui.w.document;[...d.querySelector('.card').querySelectorAll('button')].find(b=>b.textContent==='Edit').click();d.querySelector('[data-terminal-theme="custom"]').click();const change=(key,value)=>{const input=d.querySelector(`[data-theme-hex="${key}"]`);input.value=value;input.dispatchEvent(new ui.w.Event('input'));};change('background','bad');ui.submit('editor-form');await tick();assert.equal(d.getElementById('editor').open,true);assert.equal(ui.getData().hosts[0].terminalTheme.preset,'default');change('background','#112233');change('foreground','#ddeeff');change('cursor','#ffcc00');change('selectionBackground','#334455');change('selectionForeground','#ffffff');assert.equal(d.querySelector('.theme-preview').style.backgroundColor,'rgb(17, 34, 51)');ui.submit('editor-form');await tick();assert.equal(ui.getData().hosts[0].terminalTheme.colors.background,'#112233');await openHost(ui,'Alpha');assert.equal(ui.terminals[0].options.theme.foreground,'#ddeeff');assert.equal(ui.terminals[0].options.theme.cursor,'#ffcc00');assert.equal(ui.terminals[0].options.theme.selectionBackground,'#334455');assert.equal(ui.terminals[0].options.theme.selectionForeground,'#ffffff');ui.click('back-library');[...d.querySelector('.card').querySelectorAll('button')].find(b=>b.textContent==='Edit').click();assert.equal(d.querySelector('[data-theme-hex="background"]').value,'#112233');ui.dom.window.close();
 });
 
+uiTest('terminal zoom changes only the focused session and resets independently',async()=>{
+ const ui=await setup();
+ try{
+   await unlock(ui);
+   await addHost(ui,'Alpha');
+   await addHost(ui,'Beta');
+   await openHost(ui,'Alpha');
+   const zoom=ui.listeners['terminal:zoom'];
+   zoom('in');
+   zoom('in');
+   await openHost(ui,'Beta');
+   zoom('out');
+   assert.deepEqual(ui.terminals.map(term=>term.options.fontSize),[15,12]);
+   const doc=ui.w.document;
+   doc.querySelector('[data-session="session-1"]').click();
+   zoom('reset');
+   assert.deepEqual(ui.terminals.map(term=>term.options.fontSize),[13,12]);
+   ui.click('terminal-workspace');
+   zoom('in');
+   assert.deepEqual(ui.terminals.map(term=>term.options.fontSize),[13,12]);
+ }finally{
+   ui.dom.window.close();
+ }
+});
 uiTest('terminal bar opens SFTP and returns to the same SSH session',async()=>{
  const ui=await setup();
  try {
@@ -336,6 +373,7 @@ uiTest('terminal bar opens SFTP and returns to the same SSH session',async()=>{
   assert.equal(doc.getElementById('sftp-browser').hidden,false);
   assert.equal(doc.getElementById('sessions').hidden,true);
   assert(ui.records.some(([name,p])=>name==='files:operate'&&p.op==='list'&&p.side==='local'));
+  assert.equal(doc.getElementById('return-session-top').hidden,false);
   ui.click('return-session-top');
   assert.equal(doc.getElementById('sftp-browser').hidden,true);
   assert.equal(doc.getElementById('sessions').hidden,false);

@@ -1,6 +1,6 @@
 const {LogStore}=require('./log-store.cjs');
 'use strict';
-const {Updates}=require('./updates.cjs');
+const {Updates,acknowledgeMacUpdate}=require('./updates.cjs');
 const {FileBrowser}=require('./file-browser.cjs');
 const {app,BrowserWindow,ipcMain,dialog,powerMonitor,session,clipboard}=require('electron');
 const {openRoute}=require('./ssh-route.cjs');
@@ -8,7 +8,7 @@ const {Vault}=require('./vault.cjs');
 const {Preferences}=require('./preferences.cjs');
 const {AutoLock}=require('./auto-lock.cjs');
 const {mergeVaults}=require('./import-vault.cjs');
-const {installReturnShortcut}=require('./shortcuts.cjs');
+const {installAppShortcuts}=require('./shortcuts.cjs');
 const {ForwardManager}=require('./forwarding.cjs');
 const fs=require('node:fs/promises');
 const path=require('node:path');
@@ -105,7 +105,7 @@ app.whenReady().then(async()=>{
  app.setName('LocalTerm');updates=new Updates({app,dialog,getWindow:()=>win,reportProgress:progress=>emit('update:progress',progress),beforeQuit:()=>serial(async()=>lock())});preferences=new Preferences(app.getPath('userData'));pendingPath=await preferences.lastVault();
  session.defaultSession.setPermissionRequestHandler((_,__,callback)=>callback(false));
  win=new BrowserWindow({width:1320,height:860,minWidth:950,minHeight:650,backgroundColor:'#101216',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:!app.isPackaged}});
- installReturnShortcut(win.webContents);
+ installAppShortcuts(win.webContents);
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',e=>e.preventDefault());
  ipcMain.handle('api',async(event,method,payload={})=>{
@@ -113,8 +113,11 @@ app.whenReady().then(async()=>{
   if(!Object.hasOwn(handlers,method))throw Error('Unknown operation.');autoLock.activity();
   try{return await handlers[method](payload||{});}catch(e){throw Error(e.message||'Operation failed.');}
  });
- win.loadFile(path.join(__dirname,'index.html'));
  powerMonitor.on('lock-screen',()=>autoLock.check('screen'));powerMonitor.on('suspend',()=>autoLock.check('suspend'));
  setInterval(()=>autoLock.check(),1000).unref();
+ try{
+  await win.loadFile(path.join(__dirname,'index.html'));
+  await acknowledgeMacUpdate(app);
+ }catch(error){console.error('LocalTerm startup:',error.message);}
 });
 app.on('window-all-closed',()=>{lock();app.quit();});app.on('before-quit',()=>lock());

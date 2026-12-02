@@ -7,6 +7,39 @@ const API='https://api.github.com/repos/x0r3n/LocalTerm/releases/latest';
 function newer(tag,current){const parse=s=>/^v?(\d+)\.(\d+)\.(\d+)$/.exec(s)?.slice(1).map(Number);const a=parse(tag),b=parse(current);if(!a||!b)return false;for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
 function assetFor(release,platform,arch){const version=release.tag_name.replace(/^v/,'');const name=platform==='darwin'&&arch==='arm64'?`LocalTerm-${version}-Mac-AppleSilicon.zip`:platform==='win32'&&arch==='x64'?`LocalTerm-${version}-Windows-x64-Portable.exe`:null;const a=release.assets?.find(a=>a.name===name);if(!a||!/^sha256:[a-f0-9]{64}$/.test(a.digest||'')||!a.browser_download_url?.startsWith('https://github.com/x0r3n/LocalTerm/releases/download/'))return null;return a;}
 async function response(url){const r=await fetch(url,{headers:{'User-Agent':'LocalTerm-updater','Accept':'application/vnd.github+json'},signal:AbortSignal.timeout(120000)});if(!r.ok)throw Error(`GitHub returned HTTP ${r.status}.`);return r;}
+// The previous bundle stays available until the new window acknowledges startup.
+const macInstallScript=`#!/bin/sh
+while kill -0 "$1" 2>/dev/null; do sleep 1; done
+backup="$3.previous-$(date +%s)"
+if [ -e "$backup" ] || [ -L "$backup" ]; then exit 1; fi
+if ! mv "$3" "$backup"; then exit 1; fi
+if /usr/bin/ditto "$2" "$3" && /usr/bin/open -n "$3" --args --localterm-update-ready="$4"; then
+ receipt="$(dirname "$0")/ready"
+ attempts=0
+ while [ "$attempts" -lt 60 ]; do
+  if [ -f "$receipt" ]; then
+   rm -rf "$backup"
+   exit
+  fi
+  attempts=$((attempts + 1))
+  sleep 1
+ done
+else
+ rm -rf "$3"
+ if mv "$backup" "$3"; then /usr/bin/open "$3"; fi
+fi
+`;
+
+async function acknowledgeMacUpdate(app,args=process.argv,platform=process.platform){
+ if(platform!=='darwin'||!app.isPackaged)return;
+ const option=args.find(arg=>arg.startsWith('--localterm-update-ready='));
+ const folder=/^--localterm-update-ready=(localterm-update-[a-zA-Z0-9]{6})$/.exec(option||'')?.[1];
+ if(!folder)return;
+ const dir=path.join(app.getPath('temp'),folder);
+ const stat=await fs.lstat(dir);
+ if(!stat.isDirectory()||stat.uid!==process.getuid()||(stat.mode&0o077)!==0)return;
+ await fs.writeFile(path.join(dir,'ready'),'',{flag:'wx',mode:0o600});
+}
 class Updates{
  constructor({app,dialog,getWindow,beforeQuit=async()=>{},reportProgress=()=>{}}){Object.assign(this,{app,dialog,getWindow,beforeQuit,reportProgress});this.busy=false;this.checkedThisRun=false;}
  async check(manual=false){
@@ -70,8 +103,8 @@ class Updates{
    const unpack=path.join(dir,'unpacked');await run('/usr/bin/ditto',['-x','-k',downloaded,unpack]);
    async function find(folder,depth=0){if(depth>3)return null;for(const entry of await fs.readdir(folder,{withFileTypes:true})){if(!entry.isDirectory())continue;const p=path.join(folder,entry.name);if(entry.name==='LocalTerm.app')return p;const found=await find(p,depth+1);if(found)return found;}return null;}
    const source=await find(unpack);if(!source)throw Error('The update contains no LocalTerm application.');
-   const helper=path.join(dir,'install.sh');await fs.writeFile(helper,`#!/bin/sh\nwhile kill -0 "$1" 2>/dev/null; do sleep 1; done\nbackup="$3.previous-$(date +%s)"\nif [ -e "$backup" ]; then exit 1; fi\nif mv "$3" "$backup"; then\n if /usr/bin/ditto "$2" "$3"; then /usr/bin/open "$3"; else rm -rf "$3"; mv "$backup" "$3"; /usr/bin/open "$3"; fi\nfi\n`);
-   child=spawn('/bin/sh',[helper,String(process.pid),source,target],{detached:true,stdio:'ignore'});
+   const helper=path.join(dir,'install.sh');await fs.writeFile(helper,macInstallScript);
+   child=spawn('/bin/sh',[helper,String(process.pid),source,target,path.basename(dir)],{detached:true,stdio:'ignore'});
   }else if(process.platform==='win32'){
    const target=process.env.PORTABLE_EXECUTABLE_FILE||process.execPath;
    await fs.access(path.dirname(target),require('node:fs').constants.W_OK);
@@ -81,4 +114,4 @@ class Updates{
   await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});child.unref();this.progress('restarting');await this.beforeQuit();this.app.quit();
  }
 }
-module.exports={Updates,newer,assetFor};
+module.exports={Updates,newer,assetFor,acknowledgeMacUpdate,macInstallScript};
