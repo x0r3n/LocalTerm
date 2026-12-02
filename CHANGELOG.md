@@ -1,5 +1,10 @@
 # LocalTerm changelog
 
+## Resizable split terminals (1.8.14)
+
+- Drag the divider between terminals to resize columns or rows, including in custom layouts.
+- Pane sizes are kept when switching between workspace tabs during the current session.
+
 ## Terminal keyword highlighting (1.8.13)
 
 - Open **Vault settings → Keyword highlighting** and enable it to color errors, warnings, OK, info, debug, and IP or MAC addresses in terminal output.

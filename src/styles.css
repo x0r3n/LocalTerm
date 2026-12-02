@@ -67,3 +67,12 @@
 #terminal-keywords-rules input[type=color]{width:44px;height:30px;padding:2px;cursor:pointer}
 .keyword-rule button,#add-terminal-keyword{font-size:12px;padding:6px 9px}
 #add-terminal-keyword{margin:8px 0 12px}
+
+.pane-splitter{position:absolute;z-index:3;touch-action:none;user-select:none;outline:none}
+.pane-splitter[data-axis=x]{top:0;bottom:0;width:10px;transform:translateX(-50%);cursor:col-resize}
+.pane-splitter[data-axis=y]{height:10px;transform:translateY(-50%);cursor:row-resize}
+.pane-splitter::after{content:"";position:absolute;background:transparent;border-radius:2px;pointer-events:none}
+.pane-splitter[data-axis=x]::after{inset:5px 4px}
+.pane-splitter[data-axis=y]::after{inset:4px 5px}
+.pane-splitter:is(:hover,:focus-visible,.resizing)::after{background:var(--accent)}
+.terminal-dragging .pane-splitter{pointer-events:none}

@@ -506,3 +506,61 @@ uiTest('vault settings save configurable keyword highlights and clear custom rul
   ui.dom.window.close();
  }
 });
+uiTest('splitter drag preserves the third column and restores widths after switching workspace tabs',async()=>{
+ const ui=await setup();
+ try{
+  await unlock(ui);
+  for(const name of ['Alpha','Beta','Gamma','Delta'])await addHost(ui,name);
+  for(const name of ['Alpha','Beta','Gamma','Delta'])await openHost(ui,name);
+  const doc=ui.w.document;
+  const container=doc.getElementById('terminal-panes');
+  Object.defineProperty(container,'clientWidth',{value:920});
+  const layout=doc.getElementById('terminal-layout');
+  layout.value='3';
+  layout.dispatchEvent(new ui.w.Event('change'));
+  const [first,second]=container.querySelectorAll('.pane-splitter');
+  const secondPosition=second.style.left;
+  for(const [type,clientX] of [['pointerdown',310],['pointermove',430],['pointerup',430]]){
+   first.dispatchEvent(new ui.w.MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientX}));
+  }
+  assert.equal(first.getAttribute('aria-valuenow'),'47');
+  assert.equal(second.style.left,secondPosition);
+  assert.equal(layout.value,'3');
+  const columns=container.style.gridTemplateColumns;
+  const workspace=doc.querySelector('[data-workspace]').dataset.workspace;
+  doc.querySelector('[data-session]').click();
+  assert.equal(container.querySelectorAll('.pane-splitter').length,0);
+  doc.querySelector('[data-workspace="'+workspace+'"]').click();
+  assert.equal(container.style.gridTemplateColumns,columns);
+  assert.equal(ui.records.filter(([method])=>method==='ssh:connect').length,4);
+ }finally{
+  ui.dom.window.close();
+ }
+});
+uiTest('custom splitter resizes stacked panes within their branch and restores its ratio',async()=>{
+ const ui=await setup();
+ try{
+  await unlock(ui);
+  for(const name of ['Alpha','Beta','Gamma'])await addHost(ui,name);
+  for(const name of ['Alpha','Beta','Gamma'])await openHost(ui,name);
+  const doc=ui.w.document;
+  const container=doc.getElementById('terminal-panes');
+  Object.defineProperty(container,'clientHeight',{value:400});
+  const target=doc.querySelector('.terminal-pane.active');
+  target.getBoundingClientRect=()=>({left:0,top:0,width:400,height:400});
+  doc.elementFromPoint=()=>target;
+  doc.querySelector('[data-session="session-1"]').dispatchEvent(new ui.w.MouseEvent('pointerdown',{bubbles:true,button:0,clientX:20,clientY:20}));
+  for(const type of ['pointermove','pointerup'])doc.dispatchEvent(new ui.w.MouseEvent(type,{bubbles:true,cancelable:true,clientX:200,clientY:390}));
+  const splitter=container.querySelector('.pane-splitter[data-axis=y]');
+  for(const [type,clientY] of [['pointerdown',200],['pointermove',260],['pointerup',260]]){
+   splitter.dispatchEvent(new ui.w.MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientY}));
+  }
+  assert.equal(splitter.style.top,'65%');
+  const workspace=doc.querySelector('[data-workspace]').dataset.workspace;
+  doc.querySelector('[data-session="session-2"]').click();
+  doc.querySelector('[data-workspace="'+workspace+'"]').click();
+  assert.equal(container.querySelector('.pane-splitter[data-axis=y]').style.top,'65%');
+ }finally{
+  ui.dom.window.close();
+ }
+});
