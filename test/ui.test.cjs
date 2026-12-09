@@ -564,3 +564,45 @@ uiTest('custom splitter resizes stacked panes within their branch and restores i
   ui.dom.window.close();
  }
 });
+
+uiTest('terminal Browse files shows its own upload progress and completion',async()=>{
+ const ui=await setup();
+ try{
+  await unlock(ui);
+  await addHost(ui,'Alpha');
+  await openHost(ui,'Alpha');
+  const doc=ui.w.document;
+  const callApi=ui.w.api.call;
+  let uploadId,finish;
+  ui.w.api.call=(method,payload)=>{
+   if(method==='sftp:list')return Promise.resolve([]);
+   if(method==='sftp:upload'){
+    uploadId=payload.uploadId;
+    return new Promise(resolve=>{finish=resolve;});
+   }
+   return callApi(method,payload);
+  };
+  doc.querySelector('[data-session]').dispatchEvent(new ui.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  [...doc.querySelectorAll('#terminal-context-menu button')].find(button=>button.textContent==='Browse files').click();
+  await tick();
+  const dialog=doc.getElementById('files');
+  assert.equal(dialog.open,true);
+  ui.click('upload-file');
+  const progress=dialog.querySelector('progress');
+  const readout=dialog.querySelector('.sftp-progress-stats');
+  assert.equal(doc.getElementById('upload-file').disabled,true);
+  ui.listeners['sftp:upload-progress']({uploadId:'other',name:'ignored',size:500,bytes:100,bytesPerSecond:1024});
+  assert.equal(progress.parentElement.hidden,true);
+  ui.listeners['sftp:upload-progress']({uploadId,name:'sample.bin',size:500,bytes:100,bytesPerSecond:1024});
+  assert.equal(progress.value,20);
+  assert.equal(readout.textContent,'20% · 1.0 KB/s');
+  ui.listeners['sftp:upload-progress']({uploadId,name:'sample.bin',size:500,bytes:500,bytesPerSecond:2048,complete:true});
+  finish({ok:true});
+  await tick();
+  assert.equal(progress.value,100);
+  assert.equal(dialog.querySelector('[role=status]').textContent,'Upload complete.');
+  assert.equal(doc.getElementById('upload-file').disabled,false);
+ }finally{
+  ui.dom.window.close();
+ }
+});

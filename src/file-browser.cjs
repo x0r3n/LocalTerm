@@ -7,7 +7,7 @@ const missing=e=>e.code==='ENOENT'||e.code===2;
 async function exists(adapter,p){try{return await adapter.stat(p);}catch(e){if(missing(e))return null;throw e;}}
 function local(){return {join:path.join,dirname:path.dirname,stat:p=>fs.lstat(p),list:async p=>Promise.all((await fs.readdir(p)).map(async name=>{try{const s=await fs.lstat(path.join(p,name));return {name,type:s.isSymbolicLink()?'link':s.isDirectory()?'directory':'file',size:s.size,mtime:s.mtimeMs};}catch{return {name,type:'unavailable',size:0,mtime:0};}})),read:p=>native.createReadStream(p,{flags:native.constants.O_RDONLY| (native.constants.O_NOFOLLOW||0)}),write:p=>native.createWriteStream(p,{flags:'wx',mode:0o600}),rename:(a,b)=>fs.rename(a,b),remove:async p=>{const s=await fs.lstat(p);if(s.isDirectory())await fs.rmdir(p);else await fs.unlink(p);}};}
 function remote(ftp){const call=(m,...args)=>new Promise((resolve,reject)=>ftp[m](...args,(e,v)=>e?reject(e):resolve(v)));return {join:path.posix.join,dirname:path.posix.dirname,stat:p=>call('lstat',p),list:async p=>(await call('readdir',p)).filter(f=>!['.','..'].includes(f.filename)).map(f=>({name:f.filename,type:f.attrs.isSymbolicLink()?'link':f.attrs.isDirectory()?'directory':'file',size:f.attrs.size,mtime:f.attrs.mtime*1000})),read:p=>ftp.createReadStream(p),write:p=>ftp.createWriteStream(p,{flags:'wx',mode:0o600}),rename:async(a,b,overwrite)=>{if(overwrite){try{if(!ftp.ext_openssh_rename)throw Object.assign(Error('Unsupported extension'),{code:8});await call('ext_openssh_rename',a,b);}catch(e){if(e.code!==8&&!/does not support/i.test(e.message))throw e;const backup=b+'.localterm-backup-'+crypto.randomUUID();await call('rename',b,backup);try{await call('rename',a,b);}catch(error){await call('rename',backup,b);throw error;}await call('unlink',backup).catch(()=>{});}}else await call('rename',a,b);},remove:async p=>{const s=await call('lstat',p);await call(s.isDirectory()?'rmdir':'unlink',p);}};}
-async function copyWithProgress(read,write,details,progress,check){
+async function trackTransferProgress(details,progress,run){
  let bytes=0;
  let sampledBytes=0;
  let sampledAt=performance.now();
@@ -20,17 +20,27 @@ async function copyWithProgress(read,write,details,progress,check){
   sampledAt=now;
  },250);
  try{
+  await run((total,size=details.size)=>{
+   bytes=total;
+   details.size=size;
+  });
+  return {...details,bytes,bytesPerSecond:bytes*1000/Math.max(1,performance.now()-start)};
+ }finally{
+  clearInterval(timer);
+ }
+}
+function copyWithProgress(read,write,details,progress,check){
+ return trackTransferProgress(details,progress,async record=>{
+  let bytes=0;
   await pipeline(read,async function* (chunks){
    for await(const chunk of chunks){
     check();
     yield chunk;
     bytes+=chunk.length;
+    record(bytes);
    }
   },write);
-  return {...details,bytes,bytesPerSecond:bytes*1000/Math.max(1,performance.now()-start)};
- }finally{
-  clearInterval(timer);
- }
+ });
 }
 async function transfer({source,target,from,to,names,decide,check=()=>{},progress=()=>{}}){
  if(!Array.isArray(names)||!names.length||names.length>10000)throw Error('Select between 1 and 10000 files.');names.forEach(leaf);let policy=null;const results=[];
@@ -50,4 +60,4 @@ class FileBrowser{
  throw Error('Unknown file operation.');
  }finally{ftp?.end();this.busy=false;}}
 }
-module.exports={FileBrowser,transfer,local,remote,leaf};
+module.exports={FileBrowser,transfer,local,remote,leaf,trackTransferProgress};

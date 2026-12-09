@@ -1,7 +1,7 @@
 const {LogStore}=require('./log-store.cjs');
 'use strict';
 const {Updates,acknowledgeMacUpdate}=require('./updates.cjs');
-const {FileBrowser}=require('./file-browser.cjs');
+const {FileBrowser,trackTransferProgress}=require('./file-browser.cjs');
 const {app,BrowserWindow,ipcMain,dialog,powerMonitor,session,clipboard}=require('electron');
 const {openRoute}=require('./ssh-route.cjs');
 const {Vault}=require('./vault.cjs');
@@ -99,7 +99,34 @@ const handlers={
  'ssh:close':p=>{const s=connections.get(p.id);s?.close();},
  'sftp:list':async p=>{const ftp=await sftp(p.id);try{return await new Promise((resolve,reject)=>ftp.readdir(p.path||'.',(e,files)=>e?reject(e):resolve(files.map(f=>({name:f.filename,type:f.attrs.isDirectory()?'directory':'file',size:f.attrs.size})))));}finally{ftp.end();}},
  'sftp:download':async p=>{unlocked();const {filePath}=await dialog.showSaveDialog(win,{title:'Download remote file',defaultPath:path.posix.basename(p.path)});if(!filePath)return {canceled:true};const ftp=await sftp(p.id);try{await new Promise((res,rej)=>ftp.fastGet(p.path,filePath,e=>e?rej(e):res()));return {ok:true};}finally{ftp.end();}},
- 'sftp:upload':async p=>{unlocked();const r=await dialog.showOpenDialog(win,{title:'Upload file to server',properties:['openFile']});if(r.canceled)return {canceled:true};const file=r.filePaths[0],remote=path.posix.join(p.path||'.',path.basename(file));const ftp=await sftp(p.id);try{const info=await new Promise(res=>ftp.stat(remote,(e,a)=>res(e?null:a)));if(info){const answer=await dialog.showMessageBox(win,{type:'warning',message:'Replace remote file?',detail:remote,buttons:['Cancel','Replace'],defaultId:0,cancelId:0});if(answer.response!==1)return {canceled:true};}await new Promise((res,rej)=>ftp.fastPut(file,remote,e=>e?rej(e):res()));return {ok:true};}finally{ftp.end();}}
+ 'sftp:upload':async ({id,path:directory,uploadId})=>{
+  const connection=conn(id);
+  const token=generation;
+  const picked=await dialog.showOpenDialog(win,{title:'Upload file to server',properties:['openFile']});
+  if(picked.canceled)return {canceled:true};
+  const file=picked.filePaths[0];
+  const name=path.basename(file);
+  const target=path.posix.join(directory||'.',name);
+  if(generation!==token||conn(id)!==connection)throw Error('Session is closed.');
+  const ftp=await sftp(id);
+  try{
+   const info=await new Promise(resolve=>ftp.stat(target,(e,result)=>resolve(e?null:result)));
+   if(info){
+    const answer=await dialog.showMessageBox(win,{type:'warning',message:'Replace remote file?',detail:target,buttons:['Cancel','Replace'],defaultId:0,cancelId:0});
+    if(answer.response!==1)return {canceled:true};
+   }
+   if(generation!==token||conn(id)!==connection)throw Error('Session is closed.');
+   const {size}=await fs.stat(file);
+   const report=details=>{
+    if(generation===token&&connections.get(id)===connection)emit('sftp:upload-progress',{uploadId,...details});
+   };
+   const result=await trackTransferProgress({name,size},report,record=>new Promise((resolve,reject)=>{
+    ftp.fastPut(file,target,{step:(total,_chunk,totalSize)=>record(total,totalSize)},error=>error?reject(error):resolve());
+   }));
+   report({...result,complete:true});
+   return {ok:true};
+  }finally{ftp.end();}
+ }
 };
 app.whenReady().then(async()=>{
  app.setName('LocalTerm');updates=new Updates({app,dialog,getWindow:()=>win,reportProgress:progress=>emit('update:progress',progress),beforeQuit:()=>serial(async()=>lock())});preferences=new Preferences(app.getPath('userData'));pendingPath=await preferences.lastVault();

@@ -1,5 +1,9 @@
 # LocalTerm changelog
 
+## Upload progress in Browse files (1.8.15)
+
+- Uploads started from a terminal tab’s **Browse files** dialog show the file name, percentage, and transfer speed. The dialog confirms when the upload finishes.
+
 ## Resizable split terminals (1.8.14)
 
 - Drag the divider between terminals to resize columns or rows, including in custom layouts.

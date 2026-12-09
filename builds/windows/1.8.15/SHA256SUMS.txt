@@ -1,0 +1,2 @@
+bd04aeccf413043f012104654e41870b1b475d79cdbe98782135d771ab85c1ce  LocalTerm-1.8.15-Windows-x64.zip
+9a7946e5c7e7b389d88d7ec783976acfeba4f395616e8cd62e21793b5f2fdf98  LocalTerm-1.8.15-Windows-x64-Portable.exe

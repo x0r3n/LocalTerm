@@ -9,7 +9,7 @@ async function call(method, payload = {}) { const result = await window.api.call
 function action(fn) { return async event => { try { await fn(event); } catch (error) { notify(error.message || String(error)); } }; }
 function el(tag, className, text) { const e = document.createElement(tag); if (className) e.className = className; if (text !== undefined) e.textContent = text; return e; }
 function button(text, className, fn) { const b = el('button', className, text); b.type = 'button'; b.addEventListener('click', action(fn)); return b; }
-function closeSessions() {window.sftpBrowser?.reset();hideTerminalMenu();state.workspaces.clear();state.activeWorkspace=null;state.pickerTabs.clear();state.activePicker=null;$('host-picker').hidden=true;$('host-picker-search').value='';$('host-picker-results').replaceChildren(); clearTerminalDrag();state.dockTree=null;state.columnWidths=null; for (const session of state.sessions.values()) { session.unobserve?.(); session.term.dispose(); } for(const timer of logTimers.values())clearTimeout(timer);logTimers.clear();$('terminal-logs').replaceChildren();$('terminal-logs').hidden=true;state.sessions.clear(); state.active = null; state.slots=[]; state.focusSlot=0; $('workspace').classList.remove('terminal-mode'); $('terminal-tabs').replaceChildren(); $('terminal-panes').replaceChildren();updateReturnButton(); }
+function closeSessions() {resetTerminalUploadView();terminalUpload=null;$('upload-file').disabled=false;window.sftpBrowser?.reset();hideTerminalMenu();state.workspaces.clear();state.activeWorkspace=null;state.pickerTabs.clear();state.activePicker=null;$('host-picker').hidden=true;$('host-picker-search').value='';$('host-picker-results').replaceChildren(); clearTerminalDrag();state.dockTree=null;state.columnWidths=null; for (const session of state.sessions.values()) { session.unobserve?.(); session.term.dispose(); } for(const timer of logTimers.values())clearTimeout(timer);logTimers.clear();$('terminal-logs').replaceChildren();$('terminal-logs').hidden=true;state.sessions.clear(); state.active = null; state.slots=[]; state.focusSlot=0; $('workspace').classList.remove('terminal-mode'); $('terminal-tabs').replaceChildren(); $('terminal-panes').replaceChildren();updateReturnButton(); }
 function applyVault(result) { if (!result || result.canceled || result.cancelled) return; const wasLocked = state.locked; Object.assign(state, result); $('welcome').hidden = !state.locked; $('workspace').hidden = state.locked; if (state.locked) { state.epoch++; state.data = null; state.forwards.clear(); closeSessions(); for (const dialog of document.querySelectorAll('dialog[open]:not(#update-progress)')) dialog.close(); $('editor-fields').replaceChildren(); $('terminal-custom-keywords').replaceChildren(); $('editor-form').onsubmit=null; $('items').replaceChildren(); $('file-list').replaceChildren(); $('new-password').value = '';$('import-password').value=''; $('create-password').value = ''; $('create-confirm').value = ''; $('vault-password').value = ''; $('selected-file').hidden = !state.path; $('selected-file').textContent = state.path || ''; $('unlock-button').textContent = state.path ? 'Unlock vault' : 'Open encrypted vault'; $('vault-password').focus(); } else { state.data.forwards ||= []; if (wasLocked) { state.view = 'hosts'; state.group = ''; $('search').value = ''; } $('vault-password').value = ''; $('vault-path').textContent = state.path; $('vault-path').title = state.path; $('settings-path').textContent = state.path; render(); if(wasLocked){refreshForwards();focusHostSearch();call('update:check',{manual:false}).catch(()=>{});}if(result.preferenceWarning)notify(result.preferenceWarning); } }
 async function save(data) { const result = await call('vault:save', { data }); state.data = result?.data || data; applyTerminalThemes(); render(); }
 function focusHostSearch(){if(!state.locked&&state.view==='hosts'&&!$('library').hidden&&!document.querySelector('dialog[open]'))$('search').focus({preventScroll:true});}
@@ -523,6 +523,81 @@ function editForwardFields(fields,item){if(!state.data.hosts.length){fields.appe
 async function runSnippet(snippet){const session=state.sessions.get(state.active);if(!session||session.closed)throw new Error('Connect to a host before running a snippet.');if(!confirm(`Run this command on ${session.host.label}?\n\n${snippet.command}`))return;await call('ssh:data',{id:session.id,data:snippet.command+'\n'});showSession(session.id);}
 async function listFiles(){const session=state.sessions.get(state.active);if(!session||session.closed)throw new Error('Connect to a host first.');const path=$('remote-path').value||'.';const result=await call('sftp:list',{id:session.id,path});const items=Array.isArray(result)?result:result.entries||[];$('file-list').replaceChildren();const parent=button('↑ Parent directory','subtle wide',()=>{const parts=path.replace(/\/$/,'').split('/');parts.pop();$('remote-path').value=parts.join('/')||'/';return listFiles();});$('file-list').append(parent);items.filter(i=>i.name!=='.'&&i.name!=='..').sort((a,b)=>a.name.localeCompare(b.name)).forEach(file=>{const row=el('div','file-row');const directory=file.type==='directory'||file.type==='d';const full=path.replace(/\/$/,'')+'/'+file.name;row.append(el('span',null,directory?'▣':'▤'),el('span','filename',file.name),el('span','filesize',directory?'':formatBytes(file.size)));row.append(button(directory?'Open':'Download','subtle',async()=>{if(directory){$('remote-path').value=full;await listFiles();}else await call('sftp:download',{id:session.id,path:full});}));$('file-list').append(row);});}
 function formatBytes(n){return Number(n)<1024?`${n||0} B`:Number(n)<1048576?`${(n/1024).toFixed(1)} KB`:`${(n/1048576).toFixed(1)} MB`;}
+function createTransferProgress(){
+ const progressPanel=el('div','sftp-progress');
+ progressPanel.hidden=true;
+ const progressDetails=el('div','sftp-progress-details');
+ const progressFile=el('span','sftp-progress-file');
+ const progressStats=el('span','sftp-progress-stats');
+ const progressBar=el('progress');
+ progressBar.max=100;
+ progressBar.setAttribute('aria-label','SFTP file transfer progress');
+ progressDetails.append(progressFile,progressStats);
+ progressPanel.append(progressDetails,progressBar);
+ function show({name,index,count,size,bytes,bytesPerSecond=null,complete=false}={}){
+  const percent=complete?100:size>0?Math.min(99,Math.floor(bytes/size*100)):null;
+  if(percent===null)progressBar.removeAttribute('value');
+  else progressBar.value=percent;
+  progressFile.textContent=name?(count>1?`File ${index} of ${count} · ${name}`:name):'Preparing transfer…';
+  progressFile.title=name||'';
+  const speed=bytesPerSecond===null?'—':formatBytes(Math.round(bytesPerSecond))+'/s';
+  progressStats.textContent=percent===null?speed:`${percent}% · ${speed}`;
+  progressPanel.hidden=false;
+ }
+ return {panel:progressPanel,show,reset(){
+  progressPanel.hidden=true;
+  progressFile.textContent='';
+  progressFile.title='';
+  progressStats.textContent='';
+  progressBar.removeAttribute('value');
+ }};
+}
+const terminalUploadProgress=createTransferProgress();
+const terminalUploadStatus=el('p','upload-status muted');
+terminalUploadStatus.setAttribute('role','status');
+$('upload-file').before(terminalUploadProgress.panel,terminalUploadStatus);
+let terminalUpload=null;
+let filesDialogVersion=0;
+function resetTerminalUploadView(){
+ filesDialogVersion++;
+ terminalUploadProgress.reset();
+ terminalUploadStatus.textContent='';
+}
+$('files').addEventListener('close',resetTerminalUploadView);
+window.api.on('sftp:upload-progress',details=>{
+ if(!state.locked&&$('files').open&&terminalUpload?.id===details.uploadId&&terminalUpload.view===filesDialogVersion){
+  terminalUploadProgress.show(details);
+ }
+});
+async function uploadTerminalFile(){
+ if(terminalUpload||state.locked||!$('files').open)return;
+ const sessionId=state.active;
+ const path=$('remote-path').value||'.';
+ const upload={id:crypto.randomUUID(),view:filesDialogVersion};
+ terminalUpload=upload;
+ $('upload-file').disabled=true;
+ terminalUploadProgress.reset();
+ terminalUploadStatus.textContent='';
+ const visible=()=>$('files').open&&!state.locked&&upload.view===filesDialogVersion;
+ try{
+  const result=await call('sftp:upload',{id:sessionId,path,uploadId:upload.id});
+  if(!visible())return;
+  if(result.canceled){terminalUploadProgress.reset();return;}
+  terminalUploadStatus.textContent='Upload complete.';
+ }catch(error){
+  if(visible()){
+   terminalUploadProgress.reset();
+   terminalUploadStatus.textContent=error.message;
+  }else if(!state.locked)notify(error.message);
+  return;
+ }finally{
+  if(terminalUpload===upload){
+   terminalUpload=null;
+   $('upload-file').disabled=false;
+  }
+ }
+ if(visible()&&state.active===sessionId)await listFiles();
+}
 $('unlock-form').addEventListener('submit',action(async event=>{event.preventDefault();const password=$('vault-password').value;const method=state.path?'vault:unlock':'vault:open';applyVault(await call(method,{password}));}));
 $('choose-vault').addEventListener('click',action(async()=>applyVault(await call('vault:open'))));
 $('create-vault').addEventListener('click',()=>{$('create-password').value='';$('create-confirm').value='';$('create-dialog').showModal();$('create-password').focus();});
@@ -540,7 +615,7 @@ $('terminal-clipboard-form').addEventListener('submit',action(async event=>{even
 $('save-copy').addEventListener('click',action(async()=>{const result=await call('vault:saveAs');if(result?.path){state.path=result.path;$('vault-path').textContent=state.path;$('settings-path').textContent=state.path;}if(result&&!result.canceled&&!result.cancelled)notify('Encrypted vault copy saved.',true);}));
 $('open-another').addEventListener('click',action(async()=>{if(state.sessions.size&&!confirm('Opening another vault will close your active sessions. Continue?'))return;const result=await call('vault:open');if(result&&!result.canceled&&!result.cancelled){$('settings').close();closeSessions();applyVault(result);}}));
 $('password-form').addEventListener('submit',action(async event=>{event.preventDefault();await call('vault:password',{password:$('new-password').value});$('new-password').value='';notify('Vault password changed.',true);}));
-$('back-library').addEventListener('click',render);$('terminal-layout').addEventListener('change',e=>setLayout(e.target.value));$('terminal-lock').addEventListener('click',action(async()=>{for(const session of state.sessions.values())await persistTerminalLog(session);await call('vault:lock');applyVault({locked:true,path:state.path});}));$('files-button').addEventListener('click',action(async()=>{$('remote-path').value='.';await listFiles();$('files').showModal();}));$('close-files').addEventListener('click',()=>$('files').close());$('remote-path-form').addEventListener('submit',action(async event=>{event.preventDefault();await listFiles();}));$('upload-file').addEventListener('click',action(async()=>{await call('sftp:upload',{id:state.active,path:$('remote-path').value||'.'});await listFiles();}));
+$('back-library').addEventListener('click',render);$('terminal-layout').addEventListener('change',e=>setLayout(e.target.value));$('terminal-lock').addEventListener('click',action(async()=>{for(const session of state.sessions.values())await persistTerminalLog(session);await call('vault:lock');applyVault({locked:true,path:state.path});}));$('files-button').addEventListener('click',action(async()=>{$('remote-path').value='.';await listFiles();if(state.locked)return;resetTerminalUploadView();$('files').showModal();}));$('close-files').addEventListener('click',()=>$('files').close());$('remote-path-form').addEventListener('submit',action(async event=>{event.preventDefault();await listFiles();}));$('upload-file').addEventListener('click',action(uploadTerminalFile));
 $('return-session-top').addEventListener('click',returnToSession);
 window.api.on('session:return',returnToSession);
 window.api.on('terminal:zoom',zoomTerminal);

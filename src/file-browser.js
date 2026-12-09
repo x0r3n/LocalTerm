@@ -4,27 +4,8 @@
  const panes={local:{path:'',parent:'',entries:[],selected:new Set()},remote:{path:'.',parent:'.',entries:[],selected:new Set()}};
  const status=el('div','sftp-status','Choose a host to start an SFTP connection.');status.setAttribute('role','status');
  const toolbar=el('div','sftp-heading');toolbar.append(el('h2',null,'SFTP'),button('Return to hosts','subtle',()=>{root.hidden=true;state.view='hosts';render();}),status);
- const progressPanel=el('div','sftp-progress');
- progressPanel.hidden=true;
- const progressDetails=el('div','sftp-progress-details');
- const progressFile=el('span','sftp-progress-file');
- const progressStats=el('span','sftp-progress-stats');
- const progressBar=el('progress');
- progressBar.max=100;
- progressBar.setAttribute('aria-label','SFTP file transfer progress');
- progressDetails.append(progressFile,progressStats);
- progressPanel.append(progressDetails,progressBar);
- const grid=el('div','sftp-grid');root.append(toolbar,progressPanel,grid);
- function showTransferProgress({name,index,count,size,bytes,bytesPerSecond=null,complete=false}={}){
-  const percent=complete?100:size>0?Math.min(99,Math.floor(bytes/size*100)):null;
-  if(percent===null)progressBar.removeAttribute('value');
-  else progressBar.value=percent;
-  progressFile.textContent=name?(count>1?`File ${index} of ${count} · ${name}`:name):'Preparing transfer…';
-  progressFile.title=name||'';
-  const speed=bytesPerSecond===null?'—':formatSize(Math.round(bytesPerSecond))+'/s';
-  progressStats.textContent=percent===null?speed:`${percent}% · ${speed}`;
-  progressPanel.hidden=false;
- }
+ const progress=createTransferProgress();
+ const grid=el('div','sftp-grid');root.append(toolbar,progress.panel,grid);
  function isBusy(value){busy=value;root.querySelectorAll('button,input,select').forEach(b=>b.disabled=value);}
  async function operate(p){return call('files:operate',{...p,id});}
  function report(r){const results=r.results||[];const failed=results.filter(x=>x.status==='failed');status.textContent=`${results.filter(x=>['copied','deleted'].includes(x.status)).length} completed · ${results.filter(x=>x.status==='skipped').length} skipped · ${failed.length} failed${failed.length?' — '+failed.slice(0,3).map(x=>x.name+': '+x.error).join('; '):''}`;}
@@ -44,7 +25,7 @@
   const token=epoch;
   status.textContent=side==='local'?'Uploading files…':'Downloading files…';
   activeTransfer=token;
-  showTransferProgress();
+  progress.show();
   try{
    const result=await operate({op:'transfer',direction:side==='local'?'upload':'download',from:p.path,to:panes[other].path,names:[...p.selected]});
    if(epoch!==token)return;
@@ -53,7 +34,7 @@
   }finally{
    if(activeTransfer===token){
     activeTransfer=null;
-    progressPanel.hidden=true;
+    progress.panel.hidden=true;
    }
   }
  }
@@ -77,7 +58,7 @@
  }
  $('sftp-browser-open').addEventListener('click',openSftp);
  $('terminal-sftp').addEventListener('click',openSftp);
- window.api.on('files:progress',details=>{if(activeTransfer===epoch)showTransferProgress(details);});
+ window.api.on('files:progress',details=>{if(activeTransfer===epoch)progress.show(details);});
  window.api.on('ssh:closed',event=>{if(event.id===id){id=null;status.textContent='SFTP connection closed. Select a host to reconnect.';}});
- window.sftpBrowser={reset(){epoch++;activeTransfer=null;progressPanel.hidden=true;progressFile.textContent='';progressFile.title='';progressStats.textContent='';progressBar.removeAttribute('value');const old=id;id=null;if(old)call('ssh:close',{id:old}).catch(()=>{});for(const p of Object.values(panes)){p.entries=[];p.path='';p.selected.clear();p.body.replaceChildren();}panes.remote.hostSearch.value='';panes.remote.hostList.replaceChildren();root.hidden=true;status.textContent='Choose a host to start an SFTP connection.';}};
+ window.sftpBrowser={reset(){epoch++;activeTransfer=null;progress.reset();const old=id;id=null;if(old)call('ssh:close',{id:old}).catch(()=>{});for(const p of Object.values(panes)){p.entries=[];p.path='';p.selected.clear();p.body.replaceChildren();}panes.remote.hostSearch.value='';panes.remote.hostList.replaceChildren();root.hidden=true;status.textContent='Choose a host to start an SFTP connection.';}};
 })();

@@ -1,6 +1,6 @@
 {
   "name": "localterm",
-  "version": "1.8.14",
+  "version": "1.8.15",
   "description": "Local SSH client with portable encrypted vaults",
   "main": "src/main.cjs",
   "author": "LocalTerm",

@@ -76,3 +76,5 @@
 .pane-splitter[data-axis=y]::after{inset:4px 5px}
 .pane-splitter:is(:hover,:focus-visible,.resizing)::after{background:var(--accent)}
 .terminal-dragging .pane-splitter{pointer-events:none}
+
+.upload-status:empty{display:none}
